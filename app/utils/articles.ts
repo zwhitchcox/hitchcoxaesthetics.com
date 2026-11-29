@@ -56,6 +56,43 @@ export const WITHDRAWN_ARTICLES: Readonly<Record<string, string>> = {
 		'Ledger row 729. The text is a 138-word placeholder. The article is outreach:86, approved.',
 	'outreach:95':
 		'Ledger row 1523. A second draft. Sarah approved outreach:94, and that text went to the publisher on 2026-09-30.',
+	// Link purchases stop until the January 2027 comparison (Zane, 2026-11-26).
+	// On 2026-11-29 Zane cancelled the 13 deals that waited for these reviews.
+	// To give these articles back to Sarah, delete the lines below.
+	'outreach:16':
+		'Ledger row 730 is on hold. Link purchases stopped on 2026-11-26 until the January comparison.',
+	'outreach:34':
+		'Ledger row 411 is on hold. Zane cancelled the deal on 2026-11-29, because link purchases stop until the January comparison.',
+	'outreach:45':
+		'Ledger row 460 is on hold. Zane cancelled the deal on 2026-11-29, because link purchases stop until the January comparison.',
+	'outreach:46':
+		'Ledger row 778 is on hold. Zane cancelled the deal on 2026-11-29, because link purchases stop until the January comparison.',
+	'outreach:47':
+		'Ledger row 866 is on hold. Zane cancelled the deal on 2026-11-29, because link purchases stop until the January comparison.',
+	'outreach:49':
+		'Ledger row 520 is on hold. Zane cancelled the deal on 2026-11-29, because link purchases stop until the January comparison.',
+	'outreach:50':
+		'Ledger row 1671 is on hold. Zane cancelled the deal on 2026-11-29, because link purchases stop until the January comparison.',
+	'outreach:65':
+		'Ledger row 1341 is on hold. Link purchases stopped on 2026-11-26 until the January comparison.',
+	'outreach:66':
+		'Ledger row 1368 is on hold. Link purchases stopped on 2026-11-26 until the January comparison.',
+	'outreach:87':
+		'Ledger row 1267 is on hold. Link purchases stopped on 2026-11-26 until the January comparison.',
+	'outreach:91':
+		'Ledger row 700 is on hold. Zane cancelled the deal on 2026-11-29, because link purchases stop until the January comparison.',
+	'outreach:99':
+		'Ledger row 604 is on hold. Zane cancelled the deal on 2026-11-29, because link purchases stop until the January comparison.',
+	'outreach:105':
+		'Ledger row 86 is on hold. Zane cancelled the deal on 2026-11-29, because link purchases stop until the January comparison.',
+	'outreach:106':
+		'Ledger row 411 is on hold. Zane cancelled the deal on 2026-11-29, because link purchases stop until the January comparison.',
+	'outreach:114':
+		'Ledger row 524 is on hold. Zane cancelled the deal on 2026-11-29, because link purchases stop until the January comparison.',
+	'outreach:138':
+		'Ledger row 547 is on hold. Zane cancelled the deal on 2026-11-29, because link purchases stop until the January comparison.',
+	'outreach:141':
+		'Ledger row 772 is on hold. Zane cancelled the deal on 2026-11-29, because link purchases stop until the January comparison.',
 }
 
 /** Why an article is out of Sarah's review, or null when it is not. */
