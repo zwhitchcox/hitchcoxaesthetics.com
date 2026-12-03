@@ -120,33 +120,44 @@ export function classifyMoneyMoves(rows: MoneyRow[]): {
 	// the many $4,000 business card payments and $4,000 transfers to the
 	// joint account pair up wrong and leave real ones unmatched. A leg that
 	// names the other account ("transfer to CHK 8615") wins.
+	//
+	// Legs that name each other pair first, in a pass of their own. Else an
+	// earlier move of the same amount can take the leg: on 2026-11-12 a
+	// $5,000 Robinhood transfer took the joint account's "from CHK 7109",
+	// and the business transfer "to CHK 8615" a day later counted as a
+	// business expense.
 	const names = (a: MoneyRow, b: MoneyRow) =>
 		!!b.accountMask && a.name.includes(b.accountMask)
 	const internal = new Set<string>()
 	const moves = byDate.filter(r => !bounced.has(r.id) && isMove(r))
+	const outs = moves.filter(r => r.amount > 0)
 	const ins = moves.filter(r => r.amount < 0)
-	for (const out of moves.filter(r => r.amount > 0)) {
-		let best: MoneyRow | undefined
-		let bestScore = Infinity
-		for (const inn of ins) {
-			if (internal.has(inn.id) || inn.accountId === out.accountId) continue
-			if (Math.abs(out.amount + inn.amount) > 0.005) continue
-			const days = Math.abs(Date.parse(out.date) - Date.parse(inn.date)) / DAY_MS
-			if (days > MATCH_DAYS) continue
-			const fits = isCardPayment(out)
-				? isOwedAccount(inn)
-				: inn.accountType !== 'credit'
-			if (!fits && !names(out, inn)) continue
-			const named = names(out, inn) || names(inn, out)
-			const score = days - (named ? 100 : 0)
-			if (score < bestScore) {
-				best = inn
-				bestScore = score
+	for (const namedOnly of [true, false]) {
+		for (const out of outs) {
+			if (internal.has(out.id)) continue
+			let best: MoneyRow | undefined
+			let bestScore = Infinity
+			for (const inn of ins) {
+				if (internal.has(inn.id) || inn.accountId === out.accountId) continue
+				if (Math.abs(out.amount + inn.amount) > 0.005) continue
+				const days = Math.abs(Date.parse(out.date) - Date.parse(inn.date)) / DAY_MS
+				if (days > MATCH_DAYS) continue
+				const named = names(out, inn) || names(inn, out)
+				if (namedOnly && !named) continue
+				const fits = isCardPayment(out)
+					? isOwedAccount(inn)
+					: inn.accountType !== 'credit'
+				if (!fits && !names(out, inn)) continue
+				const score = days - (named ? 100 : 0)
+				if (score < bestScore) {
+					best = inn
+					bestScore = score
+				}
 			}
-		}
-		if (best) {
-			internal.add(out.id)
-			internal.add(best.id)
+			if (best) {
+				internal.add(out.id)
+				internal.add(best.id)
+			}
 		}
 	}
 

@@ -99,6 +99,16 @@ describe('classifyMoneyMoves', () => {
 		expect(internal.has(wrong.id)).toBe(false)
 	})
 
+	test('legs that name each other pair first, also after an earlier move of the same amount', () => {
+		// 2026-11-12: $5,000 from 0080 to Robinhood (not linked). 2026-11-13:
+		// $5,000 from business checking 7109 to the joint account 8615.
+		const robinhood = row({ accountId: 'zane', accountMask: '0080', date: '2026-11-12', amount: 5000, name: 'ROBINHOOD DES:Funds', ...transferOut })
+		const out = row({ date: '2026-11-13', amount: 5000, name: 'Online Banking transfer to CHK 8615', ...transferOut })
+		const inn = row({ ...joint, date: '2026-11-13', amount: -5000, name: 'Online Banking transfer from CHK 7109', ...transferIn })
+		const { internal } = classifyMoneyMoves([robinhood, out, inn])
+		expect([...internal].sort()).toEqual([out.id, inn.id].sort())
+	})
+
 	test('a card payment pairs with the card, not with a transfer of the same amount', () => {
 		// May 2026: $4,000 transfers to the joint account and a $4,000
 		// Capital One payment, days apart.

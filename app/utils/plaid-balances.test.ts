@@ -64,6 +64,19 @@ describe('bankCheck', () => {
 		})
 	})
 
+	test('an investment account stays out: a fund that goes up moves no money', () => {
+		const check = bankCheck(
+			[
+				snap('2026-10-27', 'chk', 'depository', 1000),
+				snap('2026-10-27', 'robinhood', 'investment', 20000),
+				snap('2026-11-03', 'chk', 'depository', 1300),
+				snap('2026-11-03', 'robinhood', 'investment', 21500),
+			],
+			[{ day: '2026-10-30', kept: 300, saved: 0 }],
+		)
+		expect(check).toMatchObject({ bank: 300, kept: 300, diff: 0 })
+	})
+
 	test('cash up and card debt up: the bank change is the net of the two', () => {
 		const check = bankCheck(
 			[

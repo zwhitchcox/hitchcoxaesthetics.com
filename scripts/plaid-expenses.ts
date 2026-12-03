@@ -28,6 +28,7 @@ import path from 'node:path'
 import dotenv from 'dotenv'
 
 import { classifyMoneyMoves, matchFrom } from '#app/utils/money-movement.ts'
+import { isInvestmentAccount } from '#app/utils/plaid-balances.ts'
 
 dotenv.config()
 
@@ -484,11 +485,14 @@ async function main({ start, end, json, owner, noAi, noSync }: ExpensesArgs) {
 	}
 
 	// Every owner's rows, from a few weeks before the window: the other side
-	// of a business transfer is often on a personal account.
-	const allRows = await prisma.plaidTransaction.findMany({
-		where: { date: { gte: matchFrom(start), lte: end } },
-		orderBy: { date: 'asc' },
-	})
+	// of a business transfer is often on a personal account. A brokerage
+	// account's rows stay out: money sent there counts as moved to savings.
+	const allRows = (
+		await prisma.plaidTransaction.findMany({
+			where: { date: { gte: matchFrom(start), lte: end } },
+			orderBy: { date: 'asc' },
+		})
+	).filter(r => !isInvestmentAccount(r.accountType))
 	const { internal, bounced } = classifyMoneyMoves(allRows)
 	const rows = allRows.filter(
 		r => r.date >= start && (!owner || r.owner === owner),

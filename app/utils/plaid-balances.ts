@@ -35,6 +35,13 @@ export function isOwed(type: string) {
 	return type === 'credit' || type === 'loan'
 }
 
+/** A brokerage account, such as Robinhood. Its value counts as money held,
+ * but its rows are not income or spending: the money reports leave them
+ * out, so money sent there counts as moved to savings. */
+export function isInvestmentAccount(type: string | null | undefined) {
+	return type === 'investment' || type === 'brokerage'
+}
+
 export function groupBalances(rows: BalanceRow[]): {
 	groups: BalanceGroup[]
 	cash: number
@@ -94,6 +101,7 @@ const CHECK_DAYS = 92
  * accounts should equal what the report says we kept, less what moved to
  * savings. A difference that keeps growing means the report misses money;
  * a small one comes from pending charges and the bank's one-day lag.
+ * Investment accounts stay out: a fund that goes up or down moves no money.
  */
 export function bankCheck(snapshots: BalanceSnapshot[], days: KeptDay[]) {
 	const all = [...new Set(snapshots.map(s => s.day))].sort()
@@ -112,7 +120,7 @@ export function bankCheck(snapshots: BalanceSnapshot[], days: KeptDay[]) {
 	let bank = 0
 	for (const [accountId, e] of end) {
 		const s = start.get(accountId)
-		if (!s) continue
+		if (!s || isInvestmentAccount(e.type)) continue
 		const sign = isOwed(e.type) ? -1 : 1
 		bank += sign * (e.current - s.current)
 	}

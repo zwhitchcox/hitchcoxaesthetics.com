@@ -25,6 +25,7 @@ import {
 	isSavingsTransfer,
 	matchFrom,
 } from '#app/utils/money-movement.ts'
+import { isInvestmentAccount } from '#app/utils/plaid-balances.ts'
 
 dotenv.config()
 
@@ -128,11 +129,14 @@ async function main({ start, end, json }: { start: string; end: string; json: bo
 	}
 
 	// Rows from a few weeks before the window too, so both sides of a move
-	// and the Apple Card CSV coverage are in view.
-	const allRows = await prisma.plaidTransaction.findMany({
-		where: { date: { gte: matchFrom(start), lte: end } },
-		orderBy: { date: 'asc' },
-	})
+	// and the Apple Card CSV coverage are in view. A brokerage account's rows
+	// stay out: money sent there counts as moved to savings.
+	const allRows = (
+		await prisma.plaidTransaction.findMany({
+			where: { date: { gte: matchFrom(start), lte: end } },
+			orderBy: { date: 'asc' },
+		})
+	).filter(r => !isInvestmentAccount(r.accountType))
 	const { internal, bounced } = classifyMoneyMoves(allRows)
 	const rows = allRows.filter(r => r.date >= start)
 
