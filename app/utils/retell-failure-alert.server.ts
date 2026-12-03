@@ -10,10 +10,12 @@
  * never twice about the same call.
  */
 import { prisma } from '#app/utils/db.server.ts'
-import { getProductionRetellAgents } from '#app/utils/retell-direct-calls.server.ts'
+import {
+	getProductionRetellAgents,
+	listRetellCalls,
+} from '#app/utils/retell-direct-calls.server.ts'
 import { sendSMS } from '#app/utils/sms.server.ts'
 
-const RETELL_API_URL = 'https://api.retellai.com'
 const STATE_KEY = 'retell-failure-alert'
 /** Each poll reads this far back; the saved state skips calls already texted. */
 const LOOKBACK_MS = 30 * 60 * 1000
@@ -108,28 +110,13 @@ export async function runRetellFailureAlert({
 
 	const agents = getProductionRetellAgents()
 	const brandOf = new Map(agents.map(a => [a.id, a.name]))
-	const response = await fetchImpl(`${RETELL_API_URL}/v2/list-calls`, {
-		method: 'POST',
-		headers: {
-			Authorization: `Bearer ${apiKey}`,
-			'Content-Type': 'application/json',
-		},
-		body: JSON.stringify({
-			filter_criteria: {
-				agent_id: agents.map(a => a.id),
-				start_timestamp: { lower_threshold: now - LOOKBACK_MS },
-			},
-			sort_order: 'descending',
-			limit: 1000,
-		}),
+	const calls = await listRetellCalls({
+		apiKey,
+		agentIds: agents.map(a => a.id),
+		sinceMs: now - LOOKBACK_MS,
+		untilMs: now,
+		fetchImpl,
 	})
-	if (!response.ok) throw new Error(`retell_list_calls_http_${response.status}`)
-	const calls = (await response.json()) as Array<{
-		call_id: string
-		agent_id: string
-		start_timestamp?: number
-		disconnection_reason?: string
-	}>
 	const failed: FailedCall[] = calls
 		.filter(c => isFailedCall(c.disconnection_reason))
 		.map(c => ({

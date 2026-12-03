@@ -118,12 +118,13 @@ describe('runRetellFailureAlert', () => {
 			{ call_id: 'c1', agent_id: 'agent_c1cca9cc6388b2b19c227a9757', start_timestamp: NOW - 6 * MIN, disconnection_reason: 'credit_exhausted' },
 			{ call_id: 'c2', agent_id: 'agent_01931c39dd6b893c7653b3c4a1', start_timestamp: NOW - 3 * MIN, disconnection_reason: 'user_hangup' },
 		]
-		const fetchImpl = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
+		const fetchImpl = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+			expect(String(url)).toBe('https://api.retellai.com/v3/list-calls')
 			const body = JSON.parse(String(init?.body)) as {
-				filter_criteria: { agent_id: string[] }
+				filter_criteria: { agent: Array<{ agent_id: string }> }
 			}
-			expect(body.filter_criteria.agent_id).toContain('agent_c1cca9cc6388b2b19c227a9757')
-			return new Response(JSON.stringify(calls), { status: 200 })
+			expect(body.filter_criteria.agent.map(a => a.agent_id)).toContain('agent_c1cca9cc6388b2b19c227a9757')
+			return new Response(JSON.stringify({ items: calls, has_more: false }), { status: 200 })
 		}) as unknown as typeof fetch
 
 		expect(await runRetellFailureAlert({ now: NOW, fetchImpl })).toEqual({ calls: 2, failed: 1, smsSent: true })

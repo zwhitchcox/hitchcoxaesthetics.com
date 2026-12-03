@@ -149,7 +149,7 @@ test('a run against the services saves the rows and texts the failures', async (
 	const fetchImpl = vi.fn(async (input: string | URL | Request) => {
 		const url = String(input)
 		const path = PHONE_PATHS.find(p => url.includes(p.agentId) || url.includes(p.llmId) || url.includes(encodeURIComponent(p.retellNumber)))
-		if (url.includes('/v2/list-calls')) return json([{ agent_id: klc.agentId, disconnection_reason: 'credit_exhausted' }])
+		if (url.includes('/v3/list-calls')) return json({ items: [{ agent_id: klc.agentId, disconnection_reason: 'credit_exhausted' }], has_more: false })
 		if (url.includes('/get-agent/')) return json({ agent_id: path!.agentId, voice_id: 'xai-Eve', response_engine: { llm_id: path!.llmId } })
 		if (url.includes('/get-retell-llm/')) return json({ s2s_model: 'grok-voice-3.0' })
 		if (url.includes('/get-phone-number/')) return json({ inbound_agents: [{ agent_id: path!.agentId }] })
@@ -169,10 +169,11 @@ test('a run against the services saves the rows and texts the failures', async (
 	expect(rows.filter(r => r.status === 'skip').map(r => r.check)).toEqual(Array(6).fill('RingCentral queue').map((c, i) => (i % 2 ? 'Voicemail emails' : c)))
 	// The calls are yesterday's, Oct 28 ET.
 	const callsBody = JSON.parse(String((fetchImpl as any).mock.calls.find((c: any[]) => String(c[0]).includes('list-calls'))[1].body)) as {
-		filter_criteria: { start_timestamp: { lower_threshold: number; upper_threshold: number } }
+		filter_criteria: { start_timestamp: { op: string; value: [number, number] } }
 	}
-	expect(new Date(callsBody.filter_criteria.start_timestamp.lower_threshold).toISOString()).toBe('2026-10-28T04:00:00.000Z')
-	expect(new Date(callsBody.filter_criteria.start_timestamp.upper_threshold).toISOString()).toBe('2026-10-29T04:00:00.000Z')
+	expect(callsBody.filter_criteria.start_timestamp.op).toBe('bt')
+	expect(new Date(callsBody.filter_criteria.start_timestamp.value[0]).toISOString()).toBe('2026-10-28T04:00:00.000Z')
+	expect(new Date(callsBody.filter_criteria.start_timestamp.value[1]).toISOString()).toBe('2026-10-29T04:00:00.000Z')
 
 	expect(await runPhoneCheck({ now: NOW, fetchImpl })).toMatchObject({ failed: 1, smsSent: true })
 	expect(sendSMS.mock.calls[0]![0].body).toContain('Knoxville Laser Clinic, Calls yesterday: 0 worked, 1 failed (credit_exhausted 1).')

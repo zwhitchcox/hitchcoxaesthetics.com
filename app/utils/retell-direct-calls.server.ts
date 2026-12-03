@@ -68,7 +68,6 @@ type RetellListedCall = {
 	to_number?: string
 	start_timestamp?: number
 	duration_ms?: number
-	transcript?: string
 	disconnection_reason?: string
 }
 
@@ -114,6 +113,7 @@ export async function syncRetellDirectCallsToPostHog({
 		apiKey,
 		agentIds: agents.map(agent => agent.id),
 		sinceMs: now.getTime() - LOOKBACK_DAYS * 24 * 60 * 60 * 1000,
+		untilMs: now.getTime(),
 		fetchImpl,
 	})
 	stats.scanned = calls.length
@@ -204,16 +204,21 @@ export async function syncRetellDirectCallsToPostHog({
 			}
 		}
 
-		// 2. AI analysis from the Retell transcript
-		const transcript = call.transcript?.trim()
-		if (
+		// 2. AI analysis from the Retell transcript. The call list leaves the
+		// transcript out, so it is read only for a call that gets analyzed.
+		const transcript =
 			analysisConfig &&
 			analyzedThisRun < analyzeLimit &&
 			!record.analyzedAt &&
 			!record.analysisError &&
-			transcript &&
 			(call.duration_ms ?? 0) >= 25_000
-		) {
+				? await getRetellCallTranscript({
+						apiKey,
+						callId: call.call_id,
+						fetchImpl,
+					})
+				: null
+		if (analysisConfig && transcript) {
 			analyzedThisRun += 1
 			try {
 				const taxonomy = await getCallTaxonomy(db)
@@ -341,21 +346,28 @@ function buildRetellDirectEvent({
 	}
 }
 
-async function listRetellCalls({
+/**
+ * The calls of these agents that started between sinceMs and untilMs, newest
+ * first. Retell removed POST /v2/list-calls: POST /v3/list-calls returns pages
+ * of { items, has_more, pagination_key }, and its calls have no transcript.
+ */
+export async function listRetellCalls({
 	apiKey,
 	agentIds,
 	sinceMs,
-	fetchImpl,
+	untilMs,
+	fetchImpl = fetch,
 }: {
 	apiKey: string
 	agentIds: string[]
 	sinceMs: number
-	fetchImpl: typeof fetch
+	untilMs: number
+	fetchImpl?: typeof fetch
 }) {
 	const calls: RetellListedCall[] = []
 	let paginationKey: string | undefined
 	for (let page = 0; page < 10; page++) {
-		const response = await fetchImpl(`${RETELL_API_URL}/v2/list-calls`, {
+		const response = await fetchImpl(`${RETELL_API_URL}/v3/list-calls`, {
 			method: 'POST',
 			headers: {
 				Authorization: `Bearer ${apiKey}`,
@@ -363,8 +375,12 @@ async function listRetellCalls({
 			},
 			body: JSON.stringify({
 				filter_criteria: {
-					agent_id: agentIds,
-					start_timestamp: { lower_threshold: sinceMs },
+					agent: agentIds.map(agent_id => ({ agent_id })),
+					start_timestamp: {
+						type: 'range',
+						op: 'bt',
+						value: [sinceMs, untilMs],
+					},
 				},
 				sort_order: 'descending',
 				limit: 1000,
@@ -372,15 +388,41 @@ async function listRetellCalls({
 			}),
 		})
 		if (!response.ok) {
-			throw new Error(`retell_list_calls_http_${response.status}`)
+			const error = (await response.json().catch(() => null)) as {
+				message?: string
+			} | null
+			const detail = error?.message ? `: ${error.message.slice(0, 120)}` : ''
+			throw new Error(`retell_list_calls_http_${response.status}${detail}`)
 		}
-		const pageCalls = (await response.json()) as RetellListedCall[]
-		if (!Array.isArray(pageCalls) || pageCalls.length === 0) break
-		calls.push(...pageCalls)
-		if (pageCalls.length < 1000) break
-		paginationKey = pageCalls[pageCalls.length - 1]?.call_id
+		const result = (await response.json()) as {
+			items?: RetellListedCall[]
+			has_more?: boolean
+			pagination_key?: string
+		}
+		calls.push(...(result.items ?? []))
+		if (!result.has_more || !result.pagination_key) break
+		paginationKey = result.pagination_key
 	}
 	return calls
+}
+
+/** One call's transcript, or null when Retell does not give it. */
+export async function getRetellCallTranscript({
+	apiKey,
+	callId,
+	fetchImpl = fetch,
+}: {
+	apiKey: string
+	callId: string
+	fetchImpl?: typeof fetch
+}) {
+	const response = await fetchImpl(
+		`${RETELL_API_URL}/v2/get-call/${encodeURIComponent(callId)}`,
+		{ headers: { Authorization: `Bearer ${apiKey}` } },
+	)
+	if (!response.ok) return null
+	const call = (await response.json()) as { transcript?: string }
+	return call.transcript?.trim() || null
 }
 
 function compactRecord<T extends Record<string, unknown>>(record: T) {

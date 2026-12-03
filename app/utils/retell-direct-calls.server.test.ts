@@ -83,21 +83,33 @@ function makeDb({
 function makeFetch() {
 	return vi.fn(async (url: string | URL, init?: RequestInit) => {
 		const href = String(url)
-		if (href === 'https://api.retellai.com/v2/list-calls') {
+		if (href === 'https://api.retellai.com/v3/list-calls') {
 			return new Response(
-				JSON.stringify([
-					{
-						call_id: 'call_direct_1',
-						agent_id: 'agent_2d6a0de3088f3066a2081539c0',
-						call_type: 'phone_call',
-						direction: 'inbound',
-						from_number: '+18655550123',
-						to_number: '+18657612898',
-						start_timestamp: new Date('2026-06-10T15:00:00Z').getTime(),
-						duration_ms: 95_000,
-						transcript: 'Agent: Hi!\nUser: I want Botox but never mind.',
-					},
-				]),
+				JSON.stringify({
+					has_more: false,
+					items: [
+						{
+							call_id: 'call_direct_1',
+							agent_id: 'agent_2d6a0de3088f3066a2081539c0',
+							call_type: 'phone_call',
+							direction: 'inbound',
+							from_number: '+18655550123',
+							to_number: '+18657612898',
+							start_timestamp: new Date('2026-06-10T15:00:00Z').getTime(),
+							duration_ms: 95_000,
+						},
+					],
+				}),
+				{ status: 200 },
+			)
+		}
+		// The call list has no transcript: the sync reads it per call.
+		if (href === 'https://api.retellai.com/v2/get-call/call_direct_1') {
+			return new Response(
+				JSON.stringify({
+					call_id: 'call_direct_1',
+					transcript: 'Agent: Hi!\nUser: I want Botox but never mind.',
+				}),
 				{ status: 200 },
 			)
 		}

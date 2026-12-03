@@ -134,11 +134,16 @@ console.log(
 async function findChatAgentByName(
 	agentName: string,
 ): Promise<ChatAgent | null> {
-	const agents = (await retellFetch(
-		'/list-chat-agents',
-		undefined,
-		'GET',
-	)) as unknown
+	// Retell removed GET /list-chat-agents: POST /v2/list-agents returns { items }.
+	const page = (await retellFetch(
+		'/v2/list-agents',
+		{
+			filter_criteria: { channel: { type: 'string', op: 'eq', value: 'chat' } },
+			limit: 1000,
+		},
+		'POST',
+	)) as { items?: unknown } | null
+	const agents = page?.items
 	if (!Array.isArray(agents)) return null
 	const match = agents.find(
 		(agent): agent is ChatAgent =>

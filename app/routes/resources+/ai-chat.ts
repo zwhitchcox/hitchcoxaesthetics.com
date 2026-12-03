@@ -44,7 +44,7 @@ const rateWindows = new Map<string, number[]>()
 // Per-chat lifetime turn count (keyed by Retell chat_id).
 const chatTurns = new Map<string, { count: number; lastAt: number }>()
 const CHAT_TURNS_TTL_MS = 24 * 60 * 60 * 1000
-// Cached agent id resolved from RETELL_CHAT_AGENT_ID or /list-chat-agents.
+// Cached agent id resolved from RETELL_CHAT_AGENT_ID or Retell's agent list.
 let cachedAgentId: string | null = null
 
 export async function action({ request }: ActionFunctionArgs) {
@@ -216,14 +216,14 @@ async function resolveAgentId(apiKey: string) {
 	if (configured) return configured
 	if (cachedAgentId) return cachedAgentId
 
-	const agents = await retellFetch(
-		apiKey,
-		'/list-chat-agents',
-		undefined,
-		'GET',
-	)
+	// Retell removed GET /list-chat-agents: POST /v2/list-agents returns { items }.
+	const page = (await retellFetch(apiKey, '/v2/list-agents', {
+		filter_criteria: { channel: { type: 'string', op: 'eq', value: 'chat' } },
+		limit: 1000,
+	})) as { items?: unknown } | null
+	const agents = page?.items
 	if (!Array.isArray(agents)) {
-		throw new Error('Retell list-chat-agents returned an unexpected payload')
+		throw new Error('Retell list-agents returned an unexpected payload')
 	}
 	const match = agents.find(agent => {
 		if (!agent || typeof agent !== 'object') return false

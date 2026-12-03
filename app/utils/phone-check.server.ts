@@ -8,6 +8,7 @@
  * and texts SCHEDULE_ALERT_SMS_TO once a day for each failing check.
  */
 import { prisma } from '#app/utils/db.server.ts'
+import { listRetellCalls } from '#app/utils/retell-direct-calls.server.ts'
 import { isFailedCall } from '#app/utils/retell-failure-alert.server.ts'
 import { sendSMS } from '#app/utils/sms.server.ts'
 
@@ -361,13 +362,13 @@ export async function collectPhoneCheck({
 	let callsError = ''
 	if (retellKey) {
 		try {
-			calls = ((await retell('/v2/list-calls', {
-				filter_criteria: {
-					agent_id: PHONE_PATHS.map(p => p.agentId),
-					start_timestamp: { lower_threshold: yesterdayStart, upper_threshold: yesterdayEnd },
-				},
-				limit: 1000,
-			})) ?? []) as ListedCall[]
+			calls = await listRetellCalls({
+				apiKey: retellKey,
+				agentIds: PHONE_PATHS.map(p => p.agentId),
+				sinceMs: yesterdayStart,
+				untilMs: yesterdayEnd,
+				fetchImpl,
+			})
 		} catch (error) {
 			callsError = error instanceof Error ? error.message : String(error)
 		}

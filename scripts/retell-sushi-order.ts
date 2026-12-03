@@ -84,7 +84,8 @@ async function main() {
 	if (!process.env.RETELL_API_KEY) throw new Error('RETELL_API_KEY required')
 
 	// Find or create the agent (and its LLM), then push the current prompt.
-	const agents: any[] = await api('/list-agents')
+	// Retell removed GET /list-agents: POST /v2/list-agents returns { items }.
+	const agents: any[] = (await api('/v2/list-agents', 'POST', { limit: 1000 })).items ?? []
 	let agent = agents.find(a => a.agent_name === AGENT_NAME)
 	if (agent) {
 		const llmId = agent.response_engine?.llm_id

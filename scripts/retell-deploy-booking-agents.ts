@@ -155,11 +155,18 @@ async function deployBrand(
 }
 
 async function findAgentByName(agentName: string): Promise<RetellAgent | null> {
-	const agents = (await retellFetch(
-		'/list-agents',
-		undefined,
-		'GET',
-	)) as unknown
+	// Retell removed GET /list-agents: POST /v2/list-agents returns { items }.
+	const page = (await retellFetch(
+		'/v2/list-agents',
+		{
+			filter_criteria: {
+				channel: { type: 'string', op: 'eq', value: 'voice' },
+			},
+			limit: 1000,
+		},
+		'POST',
+	)) as { items?: unknown } | null
+	const agents = page?.items
 	if (!Array.isArray(agents)) return null
 
 	const matches = agents
