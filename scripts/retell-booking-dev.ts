@@ -177,7 +177,8 @@ async function updateRetellToolUrls(publicUrl: string) {
 			agentDisplayName,
 		),
 		general_tools: tools,
-		s2s_model: realtimeModel,
+		// model_config replaces s2s_model, which Retell deprecates on 2027-01-31.
+		model_config: { type: 's2s', primary: { model: realtimeModel } },
 	})
 	const firstToolUrl = readArray(updated, 'general_tools').find(
 		tool =>

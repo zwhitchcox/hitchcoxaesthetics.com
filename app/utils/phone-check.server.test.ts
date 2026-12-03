@@ -53,8 +53,10 @@ test('the agent, model and voice match scripts/retell-booking-brands.ts', () => 
 describe('checks', () => {
 	test('the agent: present, with the right LLM, model and voice', () => {
 		const agent = { agent_id: sha.agentId, voice_id: 'xai-Eve', response_engine: { llm_id: sha.llmId } }
-		expect(checkAgent(sha, agent, { s2s_model: 'grok-voice-3.0' })).toMatchObject({ status: 'ok', detail: 'grok-voice-3.0, voice xai-Eve.' })
-		expect(checkAgent(sha, { ...agent, voice_id: 'openai-Cimo' }, { s2s_model: 'gpt-realtime-2.1' })).toMatchObject({
+		const grok = { model_config: { type: 's2s', primary: { model: 'grok-voice-3.0' } } }
+		const realtime = { model_config: { type: 's2s', primary: { model: 'gpt-realtime-2.1' } } }
+		expect(checkAgent(sha, agent, grok)).toMatchObject({ status: 'ok', detail: 'grok-voice-3.0, voice xai-Eve.' })
+		expect(checkAgent(sha, { ...agent, voice_id: 'openai-Cimo' }, realtime)).toMatchObject({
 			status: 'fail',
 			detail: 'The agent is wrong: model is gpt-realtime-2.1, not grok-voice-3.0; voice is openai-Cimo, not xai-Eve.',
 		})
@@ -151,7 +153,7 @@ test('a run against the services saves the rows and texts the failures', async (
 		const path = PHONE_PATHS.find(p => url.includes(p.agentId) || url.includes(p.llmId) || url.includes(encodeURIComponent(p.retellNumber)))
 		if (url.includes('/v3/list-calls')) return json({ items: [{ agent_id: klc.agentId, disconnection_reason: 'credit_exhausted' }], has_more: false })
 		if (url.includes('/get-agent/')) return json({ agent_id: path!.agentId, voice_id: 'xai-Eve', response_engine: { llm_id: path!.llmId } })
-		if (url.includes('/get-retell-llm/')) return json({ s2s_model: 'grok-voice-3.0' })
+		if (url.includes('/get-retell-llm/')) return json({ model_config: { type: 's2s', primary: { model: 'grok-voice-3.0' }, temperature: 0 } })
 		if (url.includes('/get-phone-number/')) return json({ inbound_agents: [{ agent_id: path!.agentId }] })
 		if (url.endsWith('/a.json')) return json({ accounts: [{ id: 'ACC1' }] })
 		if (url.includes('status=active'))

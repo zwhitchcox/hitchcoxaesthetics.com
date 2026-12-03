@@ -135,7 +135,9 @@ export const formatNumber = (n: string | null | undefined) => {
 }
 
 export type RetellAgent = { agent_id?: string; voice_id?: string; response_engine?: { llm_id?: string } }
-export type RetellLlm = { s2s_model?: string }
+// model_config.primary.model replaces s2s_model, which Retell deprecates on
+// 2027-01-31.
+export type RetellLlm = { model_config?: { primary?: { model?: string } } }
 export type RetellPhone = { inbound_agents?: Array<{ agent_id?: string }>; inbound_agent_id?: string }
 
 export function checkAgent(path: PhonePath, agent: RetellAgent | null, llm: RetellLlm | null): CheckRow {
@@ -143,8 +145,8 @@ export function checkAgent(path: PhonePath, agent: RetellAgent | null, llm: Rete
 	const problems: string[] = []
 	if (agent.response_engine?.llm_id !== path.llmId)
 		problems.push(`it uses ${agent.response_engine?.llm_id ?? 'no'} LLM, not ${path.llmId}`)
-	if (llm?.s2s_model !== path.s2sModel)
-		problems.push(`model is ${llm?.s2s_model ?? 'unknown'}, not ${path.s2sModel}`)
+	const model = llm?.model_config?.primary?.model
+	if (model !== path.s2sModel) problems.push(`model is ${model ?? 'unknown'}, not ${path.s2sModel}`)
 	if (agent.voice_id !== path.voiceId)
 		problems.push(`voice is ${agent.voice_id ?? 'unknown'}, not ${path.voiceId}`)
 	return problems.length

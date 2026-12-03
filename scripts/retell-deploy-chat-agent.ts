@@ -71,8 +71,13 @@ const llmPayload = {
 	begin_message: getRetellChatBeginMessage(),
 	general_prompt: buildRetellChatPrompt(knowledge),
 	general_tools: buildRetellChatTools({ publicUrl, toolHeaders }),
-	model: CHAT_MODEL,
-	model_temperature: 0,
+	// model_config replaces model and model_temperature, which Retell
+	// deprecates on 2027-01-31. The type cascading is a text LLM.
+	model_config: {
+		type: 'cascading',
+		primary: { model: CHAT_MODEL },
+		temperature: 0,
+	},
 	start_speaker: 'agent',
 	tool_call_strict_mode: true,
 }
@@ -151,7 +156,14 @@ async function findChatAgentByName(
 			typeof agent === 'object' &&
 			(agent as ChatAgent).agent_name === agentName,
 	)
-	return match ?? null
+	if (!match?.agent_id) return null
+	// The list items have no response_engine, so read the agent for its LLM.
+	// Without the LLM id, the deploy makes a new LLM in place of the update.
+	return (await retellFetch(
+		`/get-chat-agent/${encodeURIComponent(match.agent_id)}`,
+		undefined,
+		'GET',
+	)) as ChatAgent
 }
 
 async function retellFetch(

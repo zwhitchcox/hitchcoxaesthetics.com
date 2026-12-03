@@ -86,7 +86,9 @@ async function main() {
 	// Find or create the agent (and its LLM), then push the current prompt.
 	// Retell removed GET /list-agents: POST /v2/list-agents returns { items }.
 	const agents: any[] = (await api('/v2/list-agents', 'POST', { limit: 1000 })).items ?? []
-	let agent = agents.find(a => a.agent_name === AGENT_NAME)
+	const listed = agents.find(a => a.agent_name === AGENT_NAME)
+	// The list items have no response_engine, so read the agent for its LLM.
+	let agent = listed ? await api(`/get-agent/${listed.agent_id}`) : null
 	if (agent) {
 		const llmId = agent.response_engine?.llm_id
 		if (!llmId) throw new Error('existing agent has no retell-llm response engine')
@@ -94,15 +96,16 @@ async function main() {
 			general_prompt: buildPrompt(),
 			// canned opener plays INSTANTLY on pickup (text models have first-turn latency)
 			begin_message: "Hi! I'd like to place a pickup order, please.",
-			s2s_model: null, // s2s_model and model are mutually exclusive
-			model: 'gpt-5.5',
+			// model_config replaces model and s2s_model (Retell deprecates them on
+			// 2027-01-31). The type cascading is a text LLM. It replaces an s2s model.
+			model_config: { type: 'cascading', primary: { model: 'gpt-5.5' } },
 		})
 		console.log(`✓ updated agent ${agent.agent_id} (${REAL ? 'real' : 'practice'} prompt)`)
 	} else {
 		const llm = await api('/create-retell-llm', 'POST', {
 			general_prompt: buildPrompt(),
 			begin_message: "Hi! I'd like to place a pickup order, please.",
-			model: 'gpt-5.5',
+			model_config: { type: 'cascading', primary: { model: 'gpt-5.5' } },
 		})
 		agent = await api('/create-agent', 'POST', {
 			agent_name: AGENT_NAME,

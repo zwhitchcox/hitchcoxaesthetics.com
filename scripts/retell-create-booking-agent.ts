@@ -391,8 +391,11 @@ const llm = await retellFetch('/create-retell-llm', {
 		toolHeaders,
 		tools,
 	}),
-	...(realtimeModel ? { s2s_model: realtimeModel } : { model: textModel }),
-	model_temperature: 0,
+	// model_config replaces s2s_model, model and model_temperature, which
+	// Retell deprecates on 2027-01-31.
+	model_config: realtimeModel
+		? { type: 's2s', primary: { model: realtimeModel }, temperature: 0 }
+		: { type: 'cascading', primary: { model: textModel }, temperature: 0 },
 	start_speaker: 'agent',
 	tool_call_strict_mode: true,
 })

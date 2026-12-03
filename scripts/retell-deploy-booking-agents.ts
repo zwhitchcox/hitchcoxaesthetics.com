@@ -100,11 +100,16 @@ async function deployBrand(
 			.filter(Boolean)
 			.join('\n\n'),
 		general_tools: tools,
-		model_temperature: 0,
+		// Each brand's speech-to-speech model (retell-booking-brands.ts).
+		// model_config replaces s2s_model and model_temperature, which Retell
+		// deprecates on 2027-01-31.
+		model_config: {
+			type: 's2s',
+			primary: { model: brand.s2sModel },
+			temperature: 0,
+		},
 		start_speaker: 'agent',
 		tool_call_strict_mode: true,
-		// Each brand's speech-to-speech model (retell-booking-brands.ts).
-		s2s_model: brand.s2sModel,
 	}
 
 	let llmId = existingLlmId
@@ -147,7 +152,7 @@ async function deployBrand(
 		llm_id: llmId,
 		phone_number: brand.phoneNumber ?? null,
 		phone_number_bound: phoneNumberBound,
-		s2s_model: brand.s2sModel,
+		model_config: llmPayload.model_config,
 		voice_id: brand.voiceId,
 		service_focus: brand.serviceFocus ?? 'all',
 		webhook_base_url: normalizedBaseUrl,
