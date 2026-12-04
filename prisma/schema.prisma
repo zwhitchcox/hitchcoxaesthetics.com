@@ -889,6 +889,45 @@ model AnnualFee {
   updatedAt DateTime @updatedAt
 }
 
+// One line of a supplier order, for the Inventory page. Email lines come from
+// the order emails in Sarah's Gmail: the laptop script
+// scripts/inventory-orders-sync.ts reads them and posts them to
+// /resources/inventory-orders-sync, and the id "<supplier>:<order number>:
+// <product>:<kind>" makes each post idempotent. Hand lines are orders that
+// Sarah adds on the page (Allergan has no order emails).
+model InventoryOrderLine {
+  id          String  @id @default(cuid())
+  source      String // 'email' | 'hand'
+  supplier    String // 'evolus' | 'mckesson' | 'allergan' | ...
+  orderNumber String?
+  orderedOn   String // YYYY-MM-DD
+  arrivesOn   String // YYYY-MM-DD: the expected delivery or the billing date
+  product     String
+  brand       String? // 'jeuveau' | 'dysport' | 'botox'; null when not tox
+  kind        String  @default("paid") // 'paid' | 'reward' (free vials)
+  quantity    Float
+  unit        String  @default("vial")
+  priceUsd    Float?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([arrivesOn])
+}
+
+// A shelf count of tox vials, one row per brand, entered on the Inventory page.
+// The rows of one count have the same countedAt.
+model InventoryCount {
+  id        String   @id @default(cuid())
+  countedAt DateTime
+  brand     String
+  vials     Float
+
+  createdAt DateTime @default(now())
+
+  @@index([countedAt])
+}
+
 // Articles written under the practice's name, for Sarah to approve, deny or edit
 // in /admin/outreach before they go anywhere. kind "guest" = written for another
 // publication (pushed here by the outreach system on the Mac mini, which polls
@@ -1149,6 +1188,10 @@ model BlvdAppointment {
   services               String
   // JSON text: the staff URNs on the appointment's services, for per-provider time
   staffIds               String?
+  // JSON text: the tox units charted in the appointment note, by brand, e.g.
+  // {"jeuveau":40}. Null when the note has no units. Only the numbers are kept,
+  // never the note text. For the Inventory page.
+  toxUnits               String?
 
   syncedAt DateTime @updatedAt
 

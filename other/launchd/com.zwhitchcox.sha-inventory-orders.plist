@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Reads the supplier order emails in Sarah's Gmail and posts the order lines
+     to the Inventory page (scripts/inventory-orders-sync.ts). Only Zane's
+     laptop can read the Gmail token (keychain), so this runs there, every day
+     at 7:30 AM (after a wake when the laptop slept through it).
+     Install:
+       mkdir -p ~/.local/state/sha-inventory-orders
+       cp other/launchd/com.zwhitchcox.sha-inventory-orders.plist ~/Library/LaunchAgents/
+       launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.zwhitchcox.sha-inventory-orders.plist
+     Run now: launchctl kickstart gui/$(id -u)/com.zwhitchcox.sha-inventory-orders -->
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>com.zwhitchcox.sha-inventory-orders</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>/Users/zwhitchcox/.nvm/versions/node/v24.3.0/bin/node</string>
+		<string>node_modules/tsx/dist/cli.mjs</string>
+		<string>scripts/inventory-orders-sync.ts</string>
+	</array>
+	<key>WorkingDirectory</key>
+	<string>/Users/zwhitchcox/dev/sha/hitchcoxaesthetics.com</string>
+	<key>EnvironmentVariables</key>
+	<dict>
+		<key>PATH</key>
+		<string>/Users/zwhitchcox/.nvm/versions/node/v24.3.0/bin:/opt/homebrew/bin:/usr/bin:/bin</string>
+	</dict>
+	<key>StartCalendarInterval</key>
+	<dict>
+		<key>Hour</key>
+		<integer>7</integer>
+		<key>Minute</key>
+		<integer>30</integer>
+	</dict>
+	<key>RunAtLoad</key>
+	<false/>
+	<key>LowPriorityIO</key>
+	<true/>
+	<key>Nice</key>
+	<integer>5</integer>
+	<key>StandardOutPath</key>
+	<string>/Users/zwhitchcox/.local/state/sha-inventory-orders/launchd.log</string>
+	<key>StandardErrorPath</key>
+	<string>/Users/zwhitchcox/.local/state/sha-inventory-orders/launchd.log</string>
+</dict>
+</plist>

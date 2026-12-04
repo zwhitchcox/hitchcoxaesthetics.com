@@ -43,6 +43,7 @@ const SECTIONS: Array<{ heading: string; entries: HubEntry[] }> = [
 					{ title: 'Household budget', desc: 'Personal spending by category, recurring, trends', path: '/admin/reports/household-budget' },
 				],
 			},
+			{ title: 'Inventory', desc: 'Tox on hand: the shelf count + vials bought − units charted in Boulevard', path: '/admin/reports/inventory' },
 		],
 	},
 	{

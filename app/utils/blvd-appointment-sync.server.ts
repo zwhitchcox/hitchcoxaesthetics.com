@@ -17,6 +17,7 @@ import {
 } from '#app/utils/blvd-admin.server.ts'
 import { normalizeBlvdEntityId } from '#app/utils/blvd-attribution.server.ts'
 import { prisma } from '#app/utils/db.server.ts'
+import { parseToxChart } from '#app/utils/inventory-parse.ts'
 
 const HOT_START_BACK_DAYS = 3
 const HOT_START_FORWARD_DAYS = 120
@@ -24,7 +25,7 @@ const HOT_CREATED_BACK_DAYS = 3
 const FULL_PAGE_CAP = 500
 const HOT_PAGE_CAP = 30
 
-const APPOINTMENT_FIELDS = `id startAt createdAt state cancelled bookedByType manageUrl duration
+const APPOINTMENT_FIELDS = `id startAt createdAt state cancelled bookedByType manageUrl duration notes
 	cancellation { reason notes cancelledAt }
 	location { id name }
 	client { id name mobilePhone appointmentCount createdAt }
@@ -39,6 +40,7 @@ type ApptNode = {
 	bookedByType?: string | null
 	manageUrl?: string | null
 	duration?: number | null
+	notes?: string | null
 	cancellation?: {
 		reason?: string | null
 		notes?: string | null
@@ -65,6 +67,7 @@ async function upsertPage(nodes: ApptNode[], fallbackLocation: { id: string; nam
 	for (const node of nodes) {
 		const id = normalizeBlvdEntityId('Appointment', node.id ?? null)
 		if (!id || !node.startAt) continue
+		const toxUnits = parseToxChart(node.notes)
 		const data = {
 			locationId: node.location?.id ?? fallbackLocation.id,
 			locationName: node.location?.name ?? fallbackLocation.name ?? null,
@@ -97,6 +100,9 @@ async function upsertPage(nodes: ApptNode[], fallbackLocation: { id: string; nam
 					minutes: typeof s.duration === 'number' ? s.duration : null,
 				})),
 			),
+			// The tox units that the note charts, for the Inventory page. Only the
+			// numbers are kept, never the note text.
+			toxUnits: toxUnits ? JSON.stringify(toxUnits) : null,
 			// The providers on the appointment, as URNs, for per-provider time.
 			staffIds: JSON.stringify(
 				[
