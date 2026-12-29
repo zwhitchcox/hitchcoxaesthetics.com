@@ -30,7 +30,12 @@ import {
 	resolveRange,
 } from '#app/utils/household-profit.ts'
 import { requireUserWithRole } from '#app/utils/permissions.server'
-import { bankCheck, groupBalances, isOwed } from '#app/utils/plaid-balances.ts'
+import {
+	bankCheck,
+	groupBalances,
+	isOwed,
+	staleSince,
+} from '#app/utils/plaid-balances.ts'
 import { hasReportsDb, reportsQuery } from '#app/utils/reports-db.server'
 
 interface Row {
@@ -66,7 +71,7 @@ export async function loader({ request }: LoaderFunctionArgs) {
 	// Latest balance per linked account, written by the plaid-sync job. The
 	// page reads the mirror only; it never calls Plaid.
 	const checkFrom = new Date(Date.now() - 100 * 24 * 3600e3).toISOString().slice(0, 10)
-	const [balanceRows, latestBalance, fees, snapshots, dailyRows] = await Promise.all([
+	const [balanceRows, fees, snapshots, dailyRows] = await Promise.all([
 		prisma.plaidAccountBalance.findMany({
 			select: {
 				accountId: true,
@@ -79,12 +84,9 @@ export async function loader({ request }: LoaderFunctionArgs) {
 				current: true,
 				available: true,
 				creditLimit: true,
+				fetchedAt: true,
 			},
 			orderBy: [{ owner: 'asc' }, { institution: 'asc' }, { name: 'asc' }],
-		}),
-		prisma.plaidAccountBalance.findFirst({
-			orderBy: { fetchedAt: 'desc' },
-			select: { fetchedAt: true },
 		}),
 		loadAnnualFees(),
 		// The bank check: daily balance history and the report's cash by day,
@@ -116,8 +118,11 @@ export async function loader({ request }: LoaderFunctionArgs) {
 		spend: Number(r.household_spend),
 		saved: Number(r.saved),
 	}))
-	const balancesAsOf = latestBalance
-		? latestBalance.fetchedAt.toLocaleString('en-US', {
+	const newestRead = balanceRows.length
+		? new Date(Math.max(...balanceRows.map(r => r.fetchedAt.getTime())))
+		: null
+	const balancesAsOf = newestRead
+		? newestRead.toLocaleString('en-US', {
 				timeZone: 'America/New_York',
 				month: 'short',
 				day: 'numeric',
@@ -142,7 +147,12 @@ export async function loader({ request }: LoaderFunctionArgs) {
 		firstDay: HISTORY_FROM,
 		dataThrough: days.at(-1)?.day ?? HISTORY_FROM,
 		fees,
-		balances: groupBalances(balanceRows),
+		balances: groupBalances(
+			balanceRows.map(({ fetchedAt, ...r }) => ({
+				...r,
+				lastRead: staleSince(fetchedAt, newestRead!),
+			})),
+		),
 		balancesAsOf,
 		last: lastRow?.net_household_profit ?? null,
 		lastCash: lastRow
@@ -550,6 +560,14 @@ export default function HouseholdProfit() {
 												<td>
 													{r.institution} · {r.name}
 													{r.mask ? ` ····${r.mask}` : ''}
+													{r.lastRead ? (
+														<span
+															className="sub-line"
+															style={{ color: 'var(--bad-text)' }}
+														>
+															Not up to date: last read {r.lastRead}
+														</span>
+													) : null}
 												</td>
 												<td>{r.subtype ?? r.type}</td>
 												<td className="num">

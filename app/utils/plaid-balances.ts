@@ -14,6 +14,8 @@ export type BalanceRow = {
 	current: number | null
 	available: number | null
 	creditLimit: number | null
+	/** The day of the last read, only when the balance is out of date. */
+	lastRead?: string | null
 }
 
 export type BalanceGroup = {
@@ -40,6 +42,18 @@ export function isOwed(type: string) {
  * out, so money sent there counts as moved to savings. */
 export function isInvestmentAccount(type: string | null | undefined) {
 	return type === 'investment' || type === 'brokerage'
+}
+
+/** The day an account was last read, when that is 2 days or more before the
+ * newest read of any account. A bank that needs a new login keeps its old
+ * balance, so the page must say how old it is. */
+export function staleSince(fetchedAt: Date, newest: Date) {
+	if (newest.getTime() - fetchedAt.getTime() < 2 * 24 * 3600e3) return null
+	return fetchedAt.toLocaleDateString('en-US', {
+		timeZone: 'America/New_York',
+		month: 'short',
+		day: 'numeric',
+	})
 }
 
 export function groupBalances(rows: BalanceRow[]): {
@@ -105,6 +119,10 @@ const CHECK_DAYS = 92
  */
 export function bankCheck(snapshots: BalanceSnapshot[], days: KeptDay[]) {
 	const all = [...new Set(snapshots.map(s => s.day))].sort()
+	// The report job starts together with the bank sync, so for some hours the
+	// newest day has only the accounts that were read first. Use the day before.
+	const count = (day: string) => snapshots.filter(s => s.day === day).length
+	if (all.length > 1 && count(all.at(-1)!) < count(all.at(-2)!)) all.pop()
 	const to = all.at(-1)
 	if (!to) return null
 	const earliest = new Date(Date.parse(to) - CHECK_DAYS * 24 * 3600e3)

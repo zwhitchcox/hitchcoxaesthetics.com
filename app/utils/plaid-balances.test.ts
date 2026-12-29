@@ -4,6 +4,7 @@ import {
 	type BalanceSnapshot,
 	bankCheck,
 	groupBalances,
+	staleSince,
 } from './plaid-balances.ts'
 
 const row = (patch: Partial<BalanceRow>): BalanceRow => ({
@@ -44,6 +45,19 @@ describe('groupBalances', () => {
 
 	test('no accounts means no groups and zero totals', () => {
 		expect(groupBalances([])).toEqual({ groups: [], cash: 0, owed: 0, net: 0 })
+	})
+})
+
+describe('staleSince', () => {
+	const newest = new Date('2026-12-29T00:00:40Z')
+
+	test('a bank read today or yesterday is up to date', () => {
+		expect(staleSince(newest, newest)).toBeNull()
+		expect(staleSince(new Date('2026-12-28T00:00:20Z'), newest)).toBeNull()
+	})
+
+	test('a bank that needs a new login shows the day of its last read', () => {
+		expect(staleSince(new Date('2026-11-19T00:00:30Z'), newest)).toBe('Nov 18')
 	})
 })
 
@@ -113,6 +127,33 @@ describe('bankCheck', () => {
 			[],
 		)
 		expect(check).toMatchObject({ bank: 0, diff: 0 })
+	})
+
+	test('a newest day with only some accounts is not used yet', () => {
+		const check = bankCheck(
+			[
+				snap('2026-12-26', 'hers', 'depository', 1000),
+				snap('2026-12-26', 'his', 'depository', 5000),
+				snap('2026-12-27', 'hers', 'depository', 1100),
+				snap('2026-12-27', 'his', 'depository', 5200),
+				snap('2026-12-28', 'hers', 'depository', 1150),
+			],
+			[{ day: '2026-12-27', kept: 300, saved: 0 }],
+		)
+		expect(check).toMatchObject({ to: '2026-12-27', bank: 300, diff: 0 })
+	})
+
+	test('a bank that is no longer read leaves the check, and the check goes on', () => {
+		const check = bankCheck(
+			[
+				snap('2026-11-18', 'chk', 'depository', 1000),
+				snap('2026-11-18', 'old', 'depository', 417),
+				snap('2026-11-19', 'chk', 'depository', 1000),
+				snap('2026-11-20', 'chk', 'depository', 1250),
+			],
+			[{ day: '2026-11-20', kept: 250, saved: 0 }],
+		)
+		expect(check).toMatchObject({ to: '2026-11-20', bank: 250, diff: 0 })
 	})
 
 	test('the check window is the last 3 months of snapshots', () => {
