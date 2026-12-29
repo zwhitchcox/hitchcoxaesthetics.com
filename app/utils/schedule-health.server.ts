@@ -7,12 +7,21 @@
  *
  * Three consecutive failures, not one: a rolling deploy moves the LiteFS
  * primary lease, which can fail a single run that self-heals on the next tick.
+ *
+ * A new failure texts at once, a known one again after a week. From
+ * 2026-11-22 to 2026-12-28 one bank that needed a new login sent the same
+ * text every evening, and it read as if Temporal itself was down.
  */
 import { Client, Connection } from '@temporalio/client'
 
 import { TEMPORAL_NAMESPACE } from '#app/temporal/config.server.ts'
+import { prisma } from '#app/utils/db.server.ts'
 import { sendSMS } from '#app/utils/sms.server.ts'
 
+const STATE_KEY = 'schedule-health-alert'
+/** An hour less than 7 days: the daily run starts a few seconds earlier or
+ * later each day. */
+const REMIND_MS = (7 * 24 - 1) * 60 * 60 * 1000
 const CONSECUTIVE_FAILURES_TO_ALERT = 3
 const TERMINAL_STATUSES = new Set([
 	'COMPLETED',
@@ -27,6 +36,13 @@ const MAX_ERROR_CHARS = 160
 export interface FailingSchedule {
 	scheduleId: string
 	newestError: string
+}
+
+/** When the last text went out, and the error of each schedule that failed
+ * at the last check. */
+export interface AlertState {
+	sentAt: number
+	errors: Record<string, string>
 }
 
 export interface ScheduleHealthResult {
@@ -92,12 +108,8 @@ export async function runScheduleHealthCheck(): Promise<ScheduleHealthResult> {
 			})
 		}
 
-		if (failing.length === 0) {
-			return { schedulesChecked, failing, smsSent: false }
-		}
-
 		const to = process.env.SCHEDULE_ALERT_SMS_TO?.trim()
-		if (!to) {
+		if (failing.length > 0 && !to) {
 			console.error(
 				'Schedule health: failing schedules but SCHEDULE_ALERT_SMS_TO is not set:',
 				failing,
@@ -105,25 +117,79 @@ export async function runScheduleHealthCheck(): Promise<ScheduleHealthResult> {
 			return { schedulesChecked, failing, smsSent: false }
 		}
 
-		const result = await sendSMS({ to, body: alertBody(failing) })
-		if (result.status !== 'success') {
-			throw new Error(`Schedule health alert SMS failed: ${result.error}`)
+		const plan = planScheduleAlert({
+			failing,
+			schedulesChecked,
+			state: await readState(),
+			now: Date.now(),
+		})
+		if (plan.body && to) {
+			const result = await sendSMS({ to, body: plan.body })
+			if (result.status !== 'success') {
+				throw new Error(`Schedule health alert SMS failed: ${result.error}`)
+			}
 		}
-		return { schedulesChecked, failing, smsSent: true }
+		const value = JSON.stringify(plan.state)
+		await prisma.blvdSyncState.upsert({
+			where: { key: STATE_KEY },
+			create: { key: STATE_KEY, value },
+			update: { value },
+		})
+		return { schedulesChecked, failing, smsSent: Boolean(plan.body) }
 	} finally {
 		await connection.close().catch(() => {})
 	}
 }
 
-function alertBody(failing: FailingSchedule[]): string {
+async function readState(): Promise<AlertState> {
+	const row = await prisma.blvdSyncState.findUnique({
+		where: { key: STATE_KEY },
+	})
+	return row?.value
+		? (JSON.parse(row.value) as AlertState)
+		: { sentAt: 0, errors: {} }
+}
+
+/** The text to send now, if any, and the state to save after it is sent. */
+export function planScheduleAlert({
+	failing,
+	schedulesChecked,
+	state,
+	now,
+}: {
+	failing: FailingSchedule[]
+	schedulesChecked: number
+	state: AlertState
+	now: number
+}): { body: string | null; state: AlertState } {
+	const isNew = failing.some(f => state.errors[f.scheduleId] !== f.newestError)
+	const send =
+		failing.length > 0 && (isNew || now - state.sentAt >= REMIND_MS)
+	return {
+		body: send ? alertBody(failing, schedulesChecked) : null,
+		state: {
+			sentAt: send ? now : state.sentAt,
+			// Only what fails now: a schedule that recovers and fails again is new.
+			errors: Object.fromEntries(
+				failing.map(f => [f.scheduleId, f.newestError]),
+			),
+		},
+	}
+}
+
+function alertBody(
+	failing: FailingSchedule[],
+	schedulesChecked: number,
+): string {
 	const lines = failing
 		.slice(0, MAX_SMS_SCHEDULES)
 		.map(f => `${f.scheduleId}: ${f.newestError}`)
 	const overflow = failing.length - MAX_SMS_SCHEDULES
 	if (overflow > 0) lines.push(`(+${overflow} more failing)`)
 	return [
-		`Temporal alert: last ${CONSECUTIVE_FAILURES_TO_ALERT}+ runs failed for ${failing.length} schedule(s).`,
+		`SHA website: ${failing.length} of ${schedulesChecked} background jobs ${failing.length === 1 ? 'keeps' : 'keep'} failing. The job system itself works.`,
 		...lines,
+		'Next text in 7 days, or when something new fails.',
 	].join('\n')
 }
 
